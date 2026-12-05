@@ -34,7 +34,10 @@ src/factorymind/
   graph/          # LangGraph state, model router, agent nodes, checkpointer, HITL interrupt
   retrieval/      # Qdrant ingestion + hybrid (exact/BM25/dense) retrieval
   observability/  # OTel + Phoenix setup (otel_setup.py: run/node/llm/tool spans)
-  streaming/      # FastAPI dual-channel WebSocket (conversation + state bus, barge-in)
+  streaming/      # FastAPI dual-channel WebSocket (conversation + state bus, barge-in),
+                  #   HITL approval endpoint, console_app.py (Command Center composition root),
+                  #   demo_models.py (deterministic offline models for demo mode)
+  ui/             # index.html: no-build Command Center (Tailwind CDN + vanilla JS), served at GET /
   config.py       # HarnessSettings (FACTORYMIND_* env vars)
 mcp_servers/      # FastMCP servers: telemetry_mcp (read), mes_dispatch_mcp (mutate, RBAC)
 tests/
@@ -56,6 +59,7 @@ uv run python data/synthetic_telemetry.py --machines 5 --hours 8 --seed 42
 uv run pytest tests/unit -q               # mandatory after every module
 uv run pytest -m integration              # requires containers
 uv run pytest -m eval                     # DeepEval suites (live Tier 1 needs LLM credentials)
+uv run uvicorn factorymind.streaming.console_app:app --reload   # Command Center UI on :8000
 uv run ruff check . ; uv run ruff format --check .
 uv run mypy src data
 ```

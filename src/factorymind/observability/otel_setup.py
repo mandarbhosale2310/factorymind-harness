@@ -23,6 +23,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
+from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
@@ -162,10 +163,18 @@ class RunOutcome:
 
 
 @contextmanager
-def run_span(kind: Literal["run", "resume"], thread_id: str) -> Iterator[RunOutcome]:
-    """Root span for one run or resume; every node, LLM and tool span nests under it."""
+def run_span(kind: Literal["run", "resume", "reject"], thread_id: str) -> Iterator[RunOutcome]:
+    """Root span for one run or resume; every node, LLM and tool span nests under it.
+
+    Always a new trace, even inside another span (e.g. FastAPI's own span for a WebSocket that
+    carries many runs): one run is one trace. The surrounding span, if any, is kept as a link.
+    """
     outcome = RunOutcome()
-    with _tracer.start_as_current_span(f"harness.{kind}") as span:
+    surrounding = trace.get_current_span().get_span_context()
+    links = [trace.Link(surrounding)] if surrounding.is_valid else []
+    with _tracer.start_as_current_span(
+        f"harness.{kind}", context=otel_context.Context(), links=links
+    ) as span:
         span.set_attribute(SPAN_KIND, "CHAIN")
         span.set_attribute(RUN_THREAD_ID, thread_id)
         start = time.perf_counter()

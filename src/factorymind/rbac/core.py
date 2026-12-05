@@ -20,6 +20,7 @@ Scope = Literal[
     "telemetry:read",
     "sop:read",
     "workorder:write",
+    "workorder:approve",  # human approval of an agent-drafted work order (supervisors only)
     "machine:setpoint:write",  # safety-critical: also needs LangGraph interrupt approval
     "machine:lockout",  # safety-critical: also needs LangGraph interrupt approval
     "sop:write",
@@ -41,6 +42,7 @@ ROLE_SCOPES: Final[Mapping[Role, frozenset[Scope]]] = {
             "telemetry:read",
             "sop:read",
             "workorder:write",
+            "workorder:approve",
             "machine:setpoint:write",
             "machine:lockout",
         }

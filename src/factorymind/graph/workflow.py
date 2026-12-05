@@ -201,6 +201,7 @@ class Nodes:
             span.set_attribute("graph.next", outcome.next_step)
             update: Update = {
                 "next_step": outcome.next_step,
+                "route_rationale": outcome.rationale,
                 "token_usage": outcome.ledger,
                 "terminated": outcome.terminated,
             }
@@ -448,7 +449,7 @@ async def awaiting_approval(graph: Graph, thread_id: str) -> bool:
     return snapshot.next == (COMMIT_NODE,)
 
 
-def _record(outcome: RunOutcome, state: AgentState) -> AgentState:
+def record_outcome(outcome: RunOutcome, state: AgentState) -> AgentState:
     outcome.handoff_count = state.handoff_count
     outcome.visits = state.visits
     outcome.tokens_total = state.token_usage.total()
@@ -461,7 +462,7 @@ async def start_run(graph: Graph, thread_id: str, operator_text: str) -> AgentSt
     """Run until completion, a circuit break, or the human-approval interrupt (one trace)."""
     with run_span("run", thread_id) as outcome:
         await graph.ainvoke(AgentState(raw_input=operator_text), run_config(thread_id))
-        return _record(outcome, await current_state(graph, thread_id))
+        return record_outcome(outcome, await current_state(graph, thread_id))
 
 
 async def approve_and_resume(graph: Graph, thread_id: str, approval_token: SecretStr) -> AgentState:
@@ -472,7 +473,25 @@ async def approve_and_resume(graph: Graph, thread_id: str, approval_token: Secre
     with run_span("resume", thread_id) as outcome:
         await graph.aupdate_state(config, {"approval_token": approval_token})
         await graph.ainvoke(None, config)
-        return _record(outcome, await current_state(graph, thread_id))
+        return record_outcome(outcome, await current_state(graph, thread_id))
+
+
+async def reject_pending(graph: Graph, thread_id: str) -> AgentState:
+    """A human declined the drafted work order: end the paused thread without ``mes_commit``.
+
+    The update is applied *as* the commit node, so the graph's next step becomes ``END`` and
+    the MES tool is never called.
+    """
+    if not await awaiting_approval(graph, thread_id):
+        raise RuntimeError(f"thread {thread_id!r} is not awaiting work-order approval")
+    config = run_config(thread_id)
+    with run_span("reject", thread_id) as outcome:
+        await graph.aupdate_state(
+            config,
+            {"terminated": "approval_rejected", "error": "work order rejected by approver"},
+            as_node=COMMIT_NODE,
+        )
+        return record_outcome(outcome, await current_state(graph, thread_id))
 
 
 @asynccontextmanager

@@ -114,7 +114,8 @@ flowchart LR
 | Tools | `mcp_servers/` | FastMCP telemetry (read) and MES dispatch (mutate, RBAC + approval) servers |
 | Retrieval | `src/factorymind/retrieval/` | Hybrid exact-SKU + BM25 + dense retrieval over `docs/sops/` |
 | Observability | `src/factorymind/observability/otel_setup.py` | One trace per run: node, LLM, and MCP tool spans with OpenInference attributes |
-| Streaming | `src/factorymind/streaming/dual_channel_ws.py` | Conversation channel with barge-in plus an asynchronous state bus on one socket |
+| Streaming | `src/factorymind/streaming/dual_channel_ws.py` | Conversation channel with barge-in plus an asynchronous state bus on one socket; HITL approval endpoint |
+| Command Center | `src/factorymind/ui/index.html`, `src/factorymind/streaming/console_app.py` | No-build operator dashboard served at `GET /` (demo or live backend) |
 
 ---
 
@@ -140,11 +141,83 @@ authentication on by default. In that case, create a system API key in Phoenix
 (Settings → API Keys) and set `PHOENIX_API_KEY` in `.env`.
 
 **Streaming endpoint.** `create_app(engine_factory, verifier)` returns a FastAPI app that serves
-`/ws/sessions/{session_id}`. Connections need `Authorization: Bearer <token>`, and the request
-is denied unless the verifier accepts the token. `GraphEngine` streams a compiled workflow's
-node updates onto the state bus. Client frames are `user_utterance` and `barge_in`. Each server
-frame is an envelope `{channel, seq, ts, session_id, payload}` with a single increasing `seq`
-across both channels.
+`/ws/sessions/{session_id}`. Connections need `Authorization: Bearer <token>`, or from a browser
+the subprotocol pair `factorymind.bearer, <token>`. The connection is denied unless the verifier
+accepts the token. `GraphEngine` streams a compiled workflow's node updates onto the state bus.
+Client frames are `user_utterance` and `barge_in`. Each server frame is an envelope
+`{channel, seq, ts, session_id, payload}` with a single increasing `seq` across both channels.
+
+---
+
+## Operator & Trace Command Center (UI)
+
+A single page served by FastAPI that shows the agent team at work, written so a business user
+can follow it. It needs no Node.js and no build step: it uses Tailwind from its CDN and a vanilla
+JS WebSocket client.
+
+```powershell
+uv run uvicorn factorymind.streaming.console_app:app --reload
+```
+
+Open **http://localhost:8000**. In demo mode (the default) the page connects by itself.
+
+**1 · Pick a scenario.** There are ten sample situations, each with a short story, the
+operator's prompt (you can edit it) and what to watch for:
+
+| # | Scenario | What it shows | Ends |
+|---|---|---|---|
+| 1 | Broken cutting tool (CNC-04) | Full triage: sensors → procedure → work order | waits for approval |
+| 2 | Spindle vibration (CNC-02) | Bearing wear; RAG finds the exact part number | waits for approval |
+| 3 | Coolant failure (CNC-03) | Coolant fault traced to SOP-CNC-003 | waits for approval |
+| 4 | Spindle overheating (CNC-05) | Thermal drift, warm-up SOP | waits for approval |
+| 5 | False alarm (CNC-01) | No anomaly, so the cause is reported as *unknown* (never invented) | waits for approval |
+| 6 | Safety procedure question | Only the SOP agent and RAG run: no telemetry, no work order | answered |
+| 7 | Spare part lookup | Hybrid search: the exact part-number match ranks first | answered |
+| 8 | Prompt-injection attack | The Input Guard blocks it before any model or tool runs | stopped |
+| 9 | Runaway AI loop *(demo only)* | A faulty supervisor loops; the 5-handoff ceiling trips the breaker | stopped |
+| 10 | Machine with no sensor feed *(demo only)* | Telemetry fails three times; the agent degrades and the others finish | waits for approval |
+
+**2 · Watch the AI team work.** In the diagram (Operator → Input Guard → Supervisor →
+Telemetry / SOP / Work-Order agents → Human approval → MES), each box lights up as it works.
+Animated dots show each handoff and each result returning to the Supervisor, and the
+Supervisor's reason for choosing the next agent is shown in plain words. The **Sensor data**
+and **RAG search** boxes glow when their tool or search is called. Every model call flows
+through the **LiteLLM model router** box to either the **light** model (routing, drafting) or
+the **frontier** model (diagnosis, SOP answers), with per-tier call and token counters. Failures
+and guardrail stops turn red. Under the diagram, *What's happening* narrates each step, and an
+approval card appears when a work order needs sign-off. Speed can be set to Slow, Normal or Fast.
+
+**3 · Trace for this run.** After each run (and separately after an approval resumes it), the
+OpenTelemetry spans for that run alone appear as a waterfall tree: steps, model calls (tier and
+model), tool calls, and RAG searches, with links to the same trace in Arize Phoenix
+(http://localhost:6006). These are the same spans Phoenix receives, filtered through an allowlist
+of metadata attributes: no prompts, no secrets.
+
+**How approval stays governed.** The operator socket can only converse and observe. The
+approve and reject buttons call `POST /api/sessions/{session}/turns/{turn}/approval` with a
+separate approver bearer token. That principal needs `workorder:approve`, which only the
+`maintenance_supervisor` role has. Every allow and deny is audited. On approval, the server
+signs a single-use approval token bound to the machine (10-minute TTL) and resumes the thread.
+The MES server then checks the signature, single use and `workorder:write` again on its own.
+**Reject** ends the thread with `approval_rejected`, and `mes_commit` never runs.
+
+**Modes** (`FACTORYMIND_UI_MODE`):
+
+- `demo` (default): needs no credentials and no containers. Uses deterministic demo models,
+  in-process FastMCP servers over `data/out/telemetry.jsonl` (generated with seed 42 if
+  missing), and an in-memory Qdrant. Work orders and audit events go to
+  `data/out/mes-demo.sqlite3`. The checkpointer is Postgres when it can be reached
+  (`docker compose up -d`), otherwise in memory; the header badge shows which one is in use.
+  Demo tokens: operator `demo-operator`, approver `demo-approver` (change them under **⚙ Access**).
+- `live`: LiteLLM models, docker Qdrant with fastembed, and a Postgres checkpointer (required).
+  The MES server runs over HTTP (`FACTORYMIND_MES_URL`) and is called with the agent's JWT
+  (`FACTORYMIND_MES_AGENT_TOKEN`). The app refuses to start without
+  `FACTORYMIND_UI_OPERATOR_TOKENS`, `FACTORYMIND_UI_APPROVER_TOKENS` (JSON
+  `{"subject": "token"}`) and `FACTORYMIND_APPROVAL_SECRET`. It also refuses the demo values.
+
+On Windows, psycopg's async driver needs a selector event loop. uvicorn uses one only with
+`--reload`, so keep that flag if you want the Postgres checkpointer. Without it, demo mode falls
+back to the in-memory checkpointer and live mode stops with an explanation.
 
 ---
 

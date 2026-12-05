@@ -26,7 +26,8 @@ TerminationReason = Literal[
     "prompt_injection",
     "input_rejected",
     "approval_missing",
-    "approval_denied",
+    "approval_denied",  # the MES rejected the approval token (forged, replayed, misbound)
+    "approval_rejected",  # a human approver declined the drafted work order
     "invalid_model_output",
     "tool_error",
 ]

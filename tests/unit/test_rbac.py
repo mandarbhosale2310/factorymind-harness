@@ -7,6 +7,7 @@ import pytest
 from pydantic import SecretStr
 
 from factorymind.rbac import (
+    ROLE_SCOPES,
     ApprovalClaims,
     ApprovalTokenError,
     AuditEvent,
@@ -115,3 +116,8 @@ def test_approval_issue_guards() -> None:
         issue_approval_token(_claims(ttl=timedelta(hours=2)), SECRET)
     with pytest.raises(ValueError, match="at least 32"):
         issue_approval_token(_claims(), SecretStr("short"))
+
+
+def test_only_human_supervisors_may_approve_work_orders() -> None:
+    holders = {role for role, scopes in ROLE_SCOPES.items() if "workorder:approve" in scopes}
+    assert holders == {"maintenance_supervisor"}

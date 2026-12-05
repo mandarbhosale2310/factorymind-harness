@@ -38,6 +38,7 @@ class AgentState(BaseModel):
 
     # --- routing / governance ----------------------------------------------------------------
     next_step: NextStep | None = None
+    route_rationale: str | None = Field(default=None, max_length=500)  # why next_step was chosen
     handoff_count: int = Field(default=0, ge=0, le=MAX_HANDOFFS)
     max_handoffs: int = Field(default=MAX_HANDOFFS, ge=1, le=MAX_HANDOFFS)
     visits: tuple[WorkerName, ...] = ()

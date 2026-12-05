@@ -26,6 +26,7 @@ from factorymind.graph.workflow import (
     awaiting_approval,
     build_workflow,
     current_state,
+    reject_pending,
     run_config,
     start_run,
 )
@@ -232,6 +233,26 @@ async def test_replayed_or_misbound_approval_is_denied(
     assert wrong_machine.approval_token is None
     assert h.db.count_work_orders() == 1
     assert [e.decision for e in h.audit.events][-1] == "deny"
+
+
+async def test_human_rejection_ends_the_thread_without_commit(
+    make_harness: Callable[..., Harness], checkpointers: CheckpointerFactory
+) -> None:
+    h = make_harness()
+    tid = thread()
+    async with checkpointers() as saver:
+        graph = build_workflow(h.deps, saver)
+        await start_run(graph, tid, REQUEST)
+        final = await reject_pending(graph, tid)
+        assert not await awaiting_approval(graph, tid)
+        with pytest.raises(RuntimeError, match="not awaiting"):
+            await reject_pending(graph, tid)
+        with pytest.raises(RuntimeError, match="not awaiting"):
+            await approve_and_resume(graph, tid, approval())
+    assert final.terminated == "approval_rejected"
+    assert final.work_order_receipt is None
+    assert h.db.count_work_orders() == 0
+    assert h.audit.events == ()  # the MES tool was never called
 
 
 async def test_prompt_injection_never_reaches_a_model(
