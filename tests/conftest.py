@@ -72,10 +72,12 @@ def spans() -> Iterator[InMemorySpanExporter]:
     _SPANS.clear()
 
 
-def pytest_asyncio_loop_factories(
-    config: pytest.Config, item: pytest.Item
-) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]] | None:
-    """psycopg's async driver cannot run on Windows' default Proactor loop."""
-    if sys.platform == "win32":
+if sys.platform == "win32":
+    # Defined only on Windows: pytest-asyncio rejects a hook that returns None, so other
+    # platforms must not register it at all and keep the default loop.
+
+    def pytest_asyncio_loop_factories(
+        config: pytest.Config, item: pytest.Item
+    ) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]]:
+        """psycopg's async driver cannot run on Windows' default Proactor loop."""
         return {"selector": asyncio.SelectorEventLoop}
-    return None
