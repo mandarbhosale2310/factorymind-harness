@@ -4,19 +4,19 @@
 
 ```mermaid
 flowchart LR
-    UI[Operator Command Center<br/>Dual-Channel WebSocket] <-->|Audio/Text + State Bus| SUP[LangGraph Supervisor<br/>Handoff & Token Guardrails]
-    SUP -->|LiteLLM Router| TEL[Telemetry & RCA Agent]
-    SUP -->|LiteLLM Router| SOP[SOP & Hybrid RAG Agent]
-    SUP -->|LiteLLM Router| MES[MES Dispatch Agent]
+    UI["Operator Command Center<br/>Dual-Channel WebSocket"] <-->|"Audio/Text + State Bus"| SUP["LangGraph Supervisor<br/>Handoff & Token Guardrails"]
+    SUP -->|"LiteLLM Router"| TEL["Telemetry & RCA Agent"]
+    SUP -->|"LiteLLM Router"| SOP["SOP & Hybrid RAG Agent"]
+    SUP -->|"LiteLLM Router"| MES["MES Dispatch Agent"]
 
-    TEL -->|stdio / RBAC Read| MCP1[(telemetry_mcp<br/>SCADA / IIoT Logs)]
-    SOP -->|RRF Fusion| RAG[(Qdrant Dense + BM25<br/>CNC Manuals & LOTO)]
-    MES -->|interrupt_before HITL| GATE{Human Approval<br/>Token Gate}
-    GATE -->|Approved Scope| MCP2[(mes_dispatch_mcp<br/>Work Order DB)]
+    TEL -->|"stdio / RBAC Read"| MCP1[("telemetry_mcp<br/>SCADA / IIoT Logs")]
+    SOP -->|"RRF Fusion"| RAG[("Qdrant Dense + BM25<br/>CNC Manuals & LOTO")]
+    MES -->|"interrupt_before HITL"| GATE{"Human Approval<br/>Token Gate"}
+    GATE -->|"Approved Scope"| MCP2[("mes_dispatch_mcp<br/>Work Order DB")]
 
-    SUP -.->|Checkpoints| PG[(Postgres 16)]
-    SUP -.->|OTel Spans| PHX[Arize Phoenix :6006]
-
+    SUP -.->|"Checkpoints"| PG[("Postgres 16")]
+    SUP -.->|"OTel Spans"| PHX["Arize Phoenix :6006"]
+```
 
 
 
