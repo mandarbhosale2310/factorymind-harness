@@ -1,0 +1,54 @@
+name: factorymind
+
+services:
+  qdrant:
+    image: qdrant/qdrant:${QDRANT_VERSION:-latest}
+    ports:
+      - "6333:6333"   # HTTP / REST
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # image ships without curl; probe the port via bash
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-16}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-factorymind}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-factorymind}
+      POSTGRES_DB: ${POSTGRES_DB:-factorymind}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-factorymind} -d ${POSTGRES_DB:-factorymind}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  phoenix:
+    image: arizephoenix/phoenix:${PHOENIX_VERSION:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PHOENIX_SQL_DATABASE_URL: postgresql://${POSTGRES_USER:-factorymind}:${POSTGRES_PASSWORD:-factorymind}@postgres:5432/phoenix
+      # Local dev only: recent images enable auth by default. Set true (and PHOENIX_API_KEY)
+      # for any shared deployment.
+      PHOENIX_ENABLE_AUTH: ${PHOENIX_ENABLE_AUTH:-false}
+    ports:
+      - "6006:6006"   # UI + OTLP/HTTP (/v1/traces)
+      - "4317:4317"   # OTLP gRPC
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:
+  postgres_data:

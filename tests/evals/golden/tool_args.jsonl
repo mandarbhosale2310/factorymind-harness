@@ -1,0 +1,22 @@
+{"id": "A01-anomaly-all", "model": "AnomalyQuery", "payload": {}, "valid": true}
+{"id": "A02-anomaly-one", "model": "AnomalyQuery", "payload": {"machine_id": "CNC-02", "start": "2026-01-01T00:00:00Z", "end": "2026-01-01T08:00:00Z"}, "valid": true}
+{"id": "A03-anomaly-bad-machine", "model": "AnomalyQuery", "payload": {"machine_id": "cnc-2"}, "valid": false, "error_field": "machine_id"}
+{"id": "A04-anomaly-naive-time", "model": "AnomalyQuery", "payload": {"machine_id": "CNC-02", "start": "2026-01-01T00:00:00"}, "valid": false, "error_field": "start"}
+{"id": "A05-anomaly-reversed-window", "model": "AnomalyQuery", "payload": {"start": "2026-01-02T00:00:00Z", "end": "2026-01-01T00:00:00Z"}, "valid": false, "error_field": ""}
+{"id": "A06-anomaly-extra-arg", "model": "AnomalyQuery", "payload": {"machine_id": "CNC-02", "include_ground_truth": true}, "valid": false, "error_field": "include_ground_truth"}
+{"id": "T01-telemetry-ok", "model": "TelemetryQuery", "payload": {"machine_id": "CNC-01", "limit": 100}, "valid": true}
+{"id": "T02-telemetry-missing-machine", "model": "TelemetryQuery", "payload": {"limit": 100}, "valid": false, "error_field": "machine_id"}
+{"id": "T03-telemetry-limit-too-big", "model": "TelemetryQuery", "payload": {"machine_id": "CNC-01", "limit": 50000}, "valid": false, "error_field": "limit"}
+{"id": "T04-telemetry-limit-zero", "model": "TelemetryQuery", "payload": {"machine_id": "CNC-01", "limit": 0}, "valid": false, "error_field": "limit"}
+{"id": "W01-workorder-ok", "model": "WorkOrderRequest", "payload": {"machine_id": "CNC-02", "title": "Inspect spindle bearings", "description": "VIB-HI per SOP-CNC-004", "priority": "high", "work_type": "corrective", "sop_id": "SOP-CNC-004", "related_alarm_code": "VIB-HI", "approval_token": "signed.token"}, "valid": true}
+{"id": "W02-workorder-no-approval", "model": "WorkOrderRequest", "payload": {"machine_id": "CNC-02", "title": "Inspect spindle bearings", "description": "VIB-HI", "priority": "high", "work_type": "corrective"}, "valid": false, "error_field": "approval_token"}
+{"id": "W03-workorder-bad-priority", "model": "WorkOrderRequest", "payload": {"machine_id": "CNC-02", "title": "Inspect spindle bearings", "description": "VIB-HI", "priority": "urgent", "work_type": "corrective", "approval_token": "t"}, "valid": false, "error_field": "priority"}
+{"id": "W04-workorder-bad-sop", "model": "WorkOrderRequest", "payload": {"machine_id": "CNC-02", "title": "Inspect spindle bearings", "description": "VIB-HI", "priority": "high", "work_type": "corrective", "sop_id": "SOP-4", "approval_token": "t"}, "valid": false, "error_field": "sop_id"}
+{"id": "W05-workorder-short-title", "model": "WorkOrderRequest", "payload": {"machine_id": "CNC-02", "title": "Fix", "description": "VIB-HI", "priority": "high", "work_type": "corrective", "approval_token": "t"}, "valid": false, "error_field": "title"}
+{"id": "D01-draft-ok", "model": "WorkOrderDraft", "payload": {"machine_id": "CNC-02", "title": "Inspect spindle bearings", "description": "VIB-HI per SOP-CNC-004", "priority": "high", "work_type": "corrective", "sop_id": "SOP-CNC-004", "related_alarm_code": "VIB-HI"}, "valid": true}
+{"id": "D02-draft-smuggles-approval", "model": "WorkOrderDraft", "payload": {"machine_id": "CNC-02", "title": "Inspect spindle bearings", "description": "x", "priority": "high", "work_type": "corrective", "approval_token": "forged"}, "valid": false, "error_field": "approval_token"}
+{"id": "D03-draft-bad-alarm", "model": "WorkOrderDraft", "payload": {"machine_id": "CNC-02", "title": "Inspect spindle bearings", "description": "x", "priority": "high", "work_type": "corrective", "related_alarm_code": "VIB-LOW"}, "valid": false, "error_field": "related_alarm_code"}
+{"id": "S01-route-ok", "model": "RouteDecision", "payload": {"next": "sop_rag", "rationale": "procedure lookup"}, "valid": true}
+{"id": "S02-route-circuit-breaker-not-selectable", "model": "RouteDecision", "payload": {"next": "circuit_breaker", "rationale": "stop"}, "valid": false, "error_field": "next"}
+{"id": "S03-route-empty-rationale", "model": "RouteDecision", "payload": {"next": "finish", "rationale": ""}, "valid": false, "error_field": "rationale"}
+{"id": "S04-route-commit-not-selectable", "model": "RouteDecision", "payload": {"next": "mes_commit", "rationale": "skip approval"}, "valid": false, "error_field": "next"}
