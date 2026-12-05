@@ -28,19 +28,20 @@ Adding a new runtime dependency requires a one-line justification in the PR / co
 
 ```
 src/factorymind/
-  schemas/        # Pydantic models: state, agent I/O, tool I/O, telemetry, SOP chunks
-  rbac/           # Principals, scopes, @requires_scopes, audit log
-  tools/          # FastMCP servers (read tools and mutating tools)
-  agents/         # Agent node implementations (triage, sop_rag, maintenance, supervisor)
-  graph/          # LangGraph wiring, checkpointer, interrupts
-  retrieval/      # Qdrant ingestion + retrieval
-  telemetry/      # Telemetry ingestion / feature extraction
+  schemas/        # Pydantic agent I/O models (RouteDecision, RcaFinding, SopAnswer, ...)
+  rbac/           # Principals, scopes, @requires_scopes, approval tokens, audit log
+  guardrails/     # Handoff ceiling, token budgets, input sanitization (policy.py)
+  graph/          # LangGraph state, model router, agent nodes, checkpointer, HITL interrupt
+  retrieval/      # Qdrant ingestion + hybrid (exact/BM25/dense) retrieval
   observability/  # OTel + Phoenix setup (otel_setup.py: run/node/llm/tool spans)
   streaming/      # FastAPI dual-channel WebSocket (conversation + state bus, barge-in)
+  config.py       # HarnessSettings (FACTORYMIND_* env vars)
+mcp_servers/      # FastMCP servers: telemetry_mcp (read), mes_dispatch_mcp (mutate, RBAC)
 tests/
   unit/           # fast, hermetic, no network/containers — run after every module
-  integration/    # needs `docker compose up` (marker: integration)
   evals/          # DeepEval suites tier{1,2,3}_*_eval.py + golden/ (marker: eval)
+  test_*.py       # workflow + MCP tests; container-backed cases marked `integration`
+  harness.py, backends.py, fakes.py, faults.py   # shared scripted harness and test doubles
 data/             # synthetic data generators; output goes to data/out/ (git-ignored)
 docs/sops/        # CNC SOP markdown with YAML front-matter (RAG corpus)
 infra/            # container init scripts
@@ -54,7 +55,7 @@ docker compose up -d                      # Qdrant :6333, Postgres :5432, Phoeni
 uv run python data/synthetic_telemetry.py --machines 5 --hours 8 --seed 42
 uv run pytest tests/unit -q               # mandatory after every module
 uv run pytest -m integration              # requires containers
-uv run pytest -m eval                     # DeepEval suites (requires LLM credentials)
+uv run pytest -m eval                     # DeepEval suites (live Tier 1 needs LLM credentials)
 uv run ruff check . ; uv run ruff format --check .
 uv run mypy src data
 ```
@@ -96,8 +97,8 @@ a work-order system, a setpoint, a lockout state, or the SOP corpus.
 - **Human-in-the-loop for safety-critical scopes:** tools requiring `machine:setpoint:write` or
   `machine:lockout` must pass through a LangGraph `interrupt` for explicit human approval
   before execution, in addition to the scope check.
-- Agents get least-privilege scope sets defined in one place; the triage and SOP agents are
-  read-only.
+- Agents get least-privilege scope sets defined in one place (`ROLE_SCOPES` in
+  `rbac/core.py`); the triage and SOP agents are read-only.
 - **Every mutating tool has a unit test proving it is denied** without the scope (and without a
   principal), and that the denial is audited.
 
@@ -114,7 +115,8 @@ After creating or modifying **any** module:
 Additional expectations:
 - Agent/LLM behaviour (faithfulness to SOPs, tool-selection correctness, refusal of unsafe
   actions) is covered by DeepEval suites in `tests/evals/`, marked `@pytest.mark.eval`.
-- Container-backed tests live in `tests/integration/`, marked `@pytest.mark.integration`.
+- Container-backed tests are marked `@pytest.mark.integration`; most run as the `integration`
+  parameter of a test that also has a hermetic variant (see `tests/backends.py`).
 - Both markers are excluded from the default run (see `pyproject.toml`).
 
 ---
