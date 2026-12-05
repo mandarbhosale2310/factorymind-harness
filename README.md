@@ -1,27 +1,3 @@
-## Architecture & Principal AI Engineering Pillars
-
-**FactoryMind-Harness** demonstrates how to move from probabilistic LLM prototypes to deterministic, governed multi-agent systems in an Industrial IoT / Manufacturing Execution (MES) domain.
-
-```mermaid
-flowchart LR
-    UI["Operator Command Center<br/>Dual-Channel WebSocket"] <-->|"Audio/Text + State Bus"| SUP["LangGraph Supervisor<br/>Handoff & Token Guardrails"]
-    SUP -->|"LiteLLM Router"| TEL["Telemetry & RCA Agent"]
-    SUP -->|"LiteLLM Router"| SOP["SOP & Hybrid RAG Agent"]
-    SUP -->|"LiteLLM Router"| MES["MES Dispatch Agent"]
-
-    TEL -->|"stdio / RBAC Read"| MCP1[("telemetry_mcp<br/>SCADA / IIoT Logs")]
-    SOP -->|"RRF Fusion"| RAG[("Qdrant Dense + BM25<br/>CNC Manuals & LOTO")]
-    MES -->|"interrupt_before HITL"| GATE{"Human Approval<br/>Token Gate"}
-    GATE -->|"Approved Scope"| MCP2[("mes_dispatch_mcp<br/>Work Order DB")]
-
-    SUP -.->|"Checkpoints"| PG[("Postgres 16")]
-    SUP -.->|"OTel Spans"| PHX["Arize Phoenix :6006"]
-```
-
-
-
-
-
 # FactoryMind — governed multi-agent harness for CNC operations
 
 FactoryMind turns a shop-floor alarm into a diagnosed, SOP-grounded, human-approved maintenance
@@ -50,62 +26,19 @@ access checks and a human approval gate, and every step is traced end to end.
 
 ```mermaid
 flowchart LR
-    subgraph Client["Operator console / voice"]
-        OP["Operator"]
-    end
+    UI["Operator Command Center<br/>Dual-Channel WebSocket"] <-->|"Audio/Text + State Bus"| SUP["LangGraph Supervisor<br/>Handoff & Token Guardrails"]
+    SUP -->|"LiteLLM Router"| TEL["Telemetry & RCA Agent"]
+    SUP -->|"LiteLLM Router"| SOP["SOP & Hybrid RAG Agent"]
+    SUP -->|"LiteLLM Router"| MES["MES Dispatch Agent"]
 
-    subgraph Stream["Dual-channel WebSocket (FastAPI)"]
-        CONV["conversation channel<br/>low latency · barge-in"]
-        BUS["state bus<br/>live agent and tool progress"]
-    end
+    TEL -->|"stdio / RBAC Read"| MCP1[("telemetry_mcp<br/>SCADA / IIoT Logs")]
+    SOP -->|"RRF Fusion"| RAG[("Qdrant Dense + BM25<br/>CNC Manuals & LOTO")]
+    MES -->|"interrupt_before HITL"| GATE{"Human Approval<br/>Token Gate"}
+    GATE -->|"Approved Scope"| MCP2[("mes_dispatch_mcp<br/>Work Order DB")]
 
-    subgraph Graph["LangGraph supervisor (checkpointed)"]
-        GUARD["input_guard<br/>injection screen"]
-        SUP{"supervisor<br/>≤ 5 handoffs · token budgets"}
-        RCA["telemetry_rca<br/>retry → degrade"]
-        RAG["sop_rag<br/>hybrid BM25 + dense"]
-        DISP["mes_dispatch<br/>draft work order"]
-        HITL[["interrupt_before<br/>mes_commit"]]
-        COMMIT["mes_commit"]
-        CB["circuit_breaker"]
-    end
-
-    subgraph Models["LiteLLM routing"]
-        LIGHT["light model<br/>route · draft"]
-        FRONT["frontier model<br/>RCA · SOP synthesis"]
-    end
-
-    subgraph MCP["FastMCP tool servers"]
-        TEL["telemetry_mcp<br/>read-only"]
-        MES["mes_dispatch_mcp<br/>RBAC workorder:write<br/>signed approval · audit"]
-    end
-
-    subgraph Data["Stores"]
-        QD[("Qdrant<br/>SOP chunks")]
-        PG[("Postgres<br/>checkpoints · audit")]
-    end
-
-    PHX["Arize Phoenix<br/>OTLP :4317 · UI :6006"]
-    HUMAN(["Human approver"])
-
-    OP <--> CONV
-    OP <-- progress --- BUS
-    CONV --> GUARD --> SUP
-    SUP --> RCA & RAG & DISP
-    RCA & RAG --> SUP
-    SUP --> CB
-    DISP --> HITL
-    HUMAN -- "signed token" --> HITL
-    HITL --> COMMIT
-    RCA --> TEL
-    COMMIT --> MES
-    RAG --> QD
-    SUP & RCA & RAG & DISP -.-> Models
-    Graph -. checkpoints .-> PG
-    Graph -. "spans" .-> PHX
-    Graph -- "node updates" --> BUS
+    SUP -.->|"Checkpoints"| PG[("Postgres 16")]
+    SUP -.->|"OTel Spans"| PHX["Arize Phoenix :6006"]
 ```
-
 | Layer | Where | What it does |
 |---|---|---|
 | Orchestration | `src/factorymind/graph/` | Typed `AgentState`, supervisor routing, retry/degradation, HITL interrupt, Postgres checkpointer |
