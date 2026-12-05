@@ -172,3 +172,7 @@ degraded-worker guard disabled), and the suites failed as expected.*
   approval tokens.
 
 See [CLAUDE.md](CLAUDE.md) for the engineering rules this repository follows.
+
+## License
+
+[MIT](LICENSE)
